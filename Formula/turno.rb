@@ -1,8 +1,8 @@
 class Turno < Formula
   desc "One MCP gateway and per-folder accounts for coding agents"
   homepage "https://turno.wimo.dev"
-  url "https://registry.npmjs.org/turno-cli/-/turno-cli-0.13.0.tgz"
-  sha256 "c5761b99ea5f318e1e7c1ed9e90245566049bd1630cc3d5dffb8b6ed148607e8"
+  url "https://registry.npmjs.org/turno-cli/-/turno-cli-0.13.1.tgz"
+  sha256 "4b2bc6d54eb570413f481abbd278c69a6ee839203c0183f1497c9a9aee6b8fbc"
   license "Apache-2.0"
 
   livecheck do
