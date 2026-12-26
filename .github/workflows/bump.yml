@@ -12,6 +12,8 @@ on:
     - cron: "17 */6 * * *"
   workflow_dispatch:
 
+# Runs queue rather than cancel: a run cut off between its push and its pull request would leave
+# a bump branch with no pull request.
 concurrency: update-formulas
 permissions: {}
 

@@ -185,7 +185,7 @@ function runStep(t, formula, { archive = "archive", version = "999.0.0", prs = [
   for (let i = 0; i < times; i++) {
     work = join(dir, `work-${i}`);
     git(dir, "clone", "-q", "-b", "main", origin, work);
-    result = spawnSync("bash", ["-e", join(dir, "step.sh")], {
+    result = spawnSync("bash", ["-eo", "pipefail", join(dir, "step.sh")], {
       cwd: work,
       encoding: "utf8",
       env: {
@@ -212,16 +212,20 @@ function runStep(t, formula, { archive = "archive", version = "999.0.0", prs = [
   };
 }
 
-/** The guarantee on the pushed branch: against main, the formula changes only its url and sha256 lines. */
+/**
+ * The guarantee on the pushed branch: against main, the only change is the bumped formula's file,
+ * same mode, whose text is main's with the url and sha256 pair replaced.
+ */
 function assertOnlyUrlAndSha(step, formula, branch) {
-  assert.equal(step.git("diff", "--name-only", "main", branch).trim(), `Formula/${formula}.rb`);
-  const diff = step.git("diff", "-U0", "main", branch, "--", `Formula/${formula}.rb`);
-  const changed = diff.split("\n").filter((l) => /^[-+](?![-+]{2} )/.test(l));
-  assert.deepEqual(
-    changed.map((l) => l.slice(0, 1) + l.slice(1).trim().split(/\s/)[0]),
-    ["-url", "-sha256", "+url", "+sha256"],
-    diff,
-  );
+  const path = `Formula/${formula}.rb`;
+  assert.equal(step.git("diff", "--name-only", "main", branch).trim(), path);
+  assert.equal(step.git("diff", "--summary", "main", branch).trim(), "");
+  const pair = /^ {2}url "[^"]+"\n {2}sha256 "[a-f0-9]{64}"$/m;
+  const before = step.git("show", `main:${path}`);
+  const after = step.git("show", `${branch}:${path}`);
+  const shown = after.match(pair)?.[0];
+  assert.ok(shown && shown !== before.match(pair)?.[0], "the url and sha256 pair changes");
+  assert.equal(after, before.replace(pair, shown));
 }
 
 for (const formula of Object.keys(formulas)) {
