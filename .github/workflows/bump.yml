@@ -1,0 +1,50 @@
+name: Update formulas
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+concurrency: update-formulas
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        formula: [turno, turno-browser]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+      - run: node --test scripts/bump.test.mjs
+      - name: Propose the latest release
+        env:
+          FORMULA: ${{ matrix.formula }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node scripts/bump.mjs "$FORMULA")
+          if [ -z "$version" ]; then exit 0; fi
+          branch="bump/$FORMULA-$version"
+          title="$FORMULA $version"
+          git fetch --depth=1 origin "+refs/heads/bump/*:refs/remotes/origin/bump/*"
+          if ! git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+            git switch -c "$branch"
+            git config user.name "turno release bot"
+            git config user.email "turno-release-bot@users.noreply.github.com"
+            git commit -m "$title" -- "Formula/$FORMULA.rb"
+            git push origin "$branch"
+          fi
+          pr=$(gh pr list --head "$branch" --base main --json number --jq '.[0].number // empty')
+          if [ -z "$pr" ]; then
+            gh pr create --head "$branch" --base main --title "$title" \
+              --body "Update the npm archive and its SHA-256 after checking archive integrity."
+          fi
+          # Explicit dispatch runs even when the repository token opened the pull request.
+          runs=$(gh run list --workflow formula.yml --branch "$branch" --event workflow_dispatch --json databaseId --jq length)
+          if [ "$runs" = 0 ]; then gh workflow run formula.yml --ref "$branch"; fi

@@ -6,6 +6,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions: {}
 
@@ -15,10 +16,11 @@ concurrency:
 
 jobs:
   test:
-    name: audit, install and test (${{ matrix.os }})
+    name: audit, install and test (${{ matrix.os }}, ${{ matrix.formula }})
     strategy:
       fail-fast: false
       matrix:
+        formula: [turno, turno-browser]
         os: [macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     permissions:
@@ -30,7 +32,7 @@ jobs:
         uses: Homebrew/actions/setup-homebrew@ceec4e8419bb3c97ce96e9dda7738499ed5f869d # main 2026-11-13
       - name: Trust the tap (Homebrew 7 asks before loading third-party taps)
         run: brew trust wimo-dev/turno
-      - run: brew audit --strict --online wimo-dev/turno/turno
-      - run: brew install --build-from-source --verbose wimo-dev/turno/turno
-      - run: brew test --verbose wimo-dev/turno/turno
-      - run: brew linkage --test wimo-dev/turno/turno
+      - run: brew audit --strict --online wimo-dev/turno/${{ matrix.formula }}
+      - run: brew install --build-from-source --verbose wimo-dev/turno/${{ matrix.formula }}
+      - run: brew test --verbose wimo-dev/turno/${{ matrix.formula }}
+      - run: brew linkage --test wimo-dev/turno/${{ matrix.formula }}
