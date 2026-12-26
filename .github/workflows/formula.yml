@@ -27,12 +27,13 @@ jobs:
       contents: read # setup-homebrew checks out this tap
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
+      FORMULA: ${{ matrix.formula }}
     steps:
       - id: brew
-        uses: Homebrew/actions/setup-homebrew@ceec4e8419bb3c97ce96e9dda7738499ed5f869d # main 2026-11-13
+        uses: Homebrew/actions/setup-homebrew@ceec4e8419bb3c97ce96e9dda7738499ed5f869d # 2026.11.14.1
       - name: Trust the tap (Homebrew 7 asks before loading third-party taps)
         run: brew trust wimo-dev/turno
-      - run: brew audit --strict --online wimo-dev/turno/${{ matrix.formula }}
-      - run: brew install --build-from-source --verbose wimo-dev/turno/${{ matrix.formula }}
-      - run: brew test --verbose wimo-dev/turno/${{ matrix.formula }}
-      - run: brew linkage --test wimo-dev/turno/${{ matrix.formula }}
+      - run: brew audit --strict --online "wimo-dev/turno/$FORMULA"
+      - run: brew install --build-from-source --verbose "wimo-dev/turno/$FORMULA"
+      - run: brew test --verbose "wimo-dev/turno/$FORMULA"
+      - run: brew linkage --test "wimo-dev/turno/$FORMULA"

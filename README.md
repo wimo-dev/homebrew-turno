@@ -40,7 +40,7 @@ in the tap's Actions settings. The workflow only creates and closes pull request
 dispatches the formula checks on their branches. It does not approve or merge them.
 
 - A pull request opened with the repository token starts no `pull_request` runs, so the
-  workflow dispatches the `formula` workflow on the new branch, once.
+  workflow dispatches the `formula` workflow on the bump branch, once for each bump commit.
 - Closing a bump pull request without merging declines that version: later runs do not open
   it again. The next version gets its own pull request.
 - When it opens the pull request for a newer version, it closes the older open bump pull

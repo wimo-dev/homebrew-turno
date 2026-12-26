@@ -212,6 +212,17 @@ function runStep(t, formula, { archive = "archive", version = "999.0.0", prs = [
   };
 }
 
+/** The guarantee on the pushed branch: against main, the formula changes only its url and sha256 lines. */
+function assertOnlyUrlAndSha(step, formula, branch) {
+  const diff = step.git("diff", "-U0", "main", branch, "--", `Formula/${formula}.rb`);
+  const changed = diff.split("\n").filter((l) => /^[-+](?![-+]{2} )/.test(l));
+  assert.deepEqual(
+    changed.map((l) => l.slice(0, 1) + l.slice(1).trim().split(/\s/)[0]),
+    ["-url", "-sha256", "+url", "+sha256"],
+    diff,
+  );
+}
+
 for (const formula of Object.keys(formulas)) {
   test(`guarantee: a failed sha512 check opens no pull request and pushes no branch (${formula})`, (t) => {
     const step = runStep(t, formula, { archive: "corrupt" });
@@ -231,6 +242,7 @@ for (const formula of Object.keys(formulas)) {
     const bot = "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>";
     assert.ok(commit.startsWith(`${bot}\n${formula} 999.0.0\n\nSigned-off-by: ${bot}\n`), commit);
     assert.match(commit, /^\+ {2}url ".*-999\.0\.0\.tgz"$/m);
+    assertOnlyUrlAndSha(step, formula, branch);
     const calls = step.gh.map((args) => args.slice(0, 2).join(" "));
     assert.deepEqual(calls, ["pr list", "pr create", "pr list", "run list", "workflow run"]);
     assert.deepEqual(step.gh[4], ["workflow", "run", "formula.yml", "--ref", branch]);
@@ -285,6 +297,7 @@ for (const open of [false, true]) {
     assert.equal(formula, step.formula);
     assert.match(formula, /^ {2}url ".*-999\.0\.0\.tgz"$/m);
     assert.equal(step.git("diff", "--name-only", "main", branch).trim(), "Formula/turno.rb");
+    assertOnlyUrlAndSha(step, "turno", branch);
     const calls = step.gh.map((args) => args.slice(0, 2).join(" "));
     const create = open ? [] : ["pr create"];
     assert.deepEqual(calls, ["pr list", ...create, "pr list", "run list", "workflow run"]);
