@@ -44,7 +44,14 @@ dispatches the formula checks on their branches. It does not approve or merge th
 - Closing a bump pull request without merging declines that version: later runs do not open
   it again. The next version gets its own pull request.
 - When it opens the pull request for a newer version, it closes the older open bump pull
-  requests of the same formula with a comment that names the new one.
+  requests of the same formula with a comment that names the new one, and deletes their
+  branches.
+- Each run builds the bump branch again on the current main and force-pushes that branch
+  only, so a branch left from an older main never carries an old formula. The same main and
+  version give the same commit, so a run with nothing new leaves the branch as it is.
+- Versions are compared as numbers. When npm latest is not newer than the formula (for
+  example, moved back to an older release), the run proposes nothing and says so in one line.
+  A prerelease or malformed version fails the run.
 
 Two guarantees, each pinned by a named test in `scripts/bump.test.mjs`, which the update
 workflow runs before it proposes anything:

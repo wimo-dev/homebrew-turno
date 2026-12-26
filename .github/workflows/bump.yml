@@ -12,21 +12,23 @@ on:
   workflow_dispatch:
 
 concurrency: update-formulas
-permissions:
-  contents: write
-  pull-requests: write
-  actions: write
+permissions: {}
 
 jobs:
   bump:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the bump branch and delete superseded ones
+      pull-requests: write # open and close bump pull requests
+      actions: write # dispatch formula.yml on the bump branch
     strategy:
       fail-fast: false
       matrix:
         formula: [turno, turno-browser]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
+      # The step pushes the bump branch with the checkout's credentials; the job uploads no artifacts.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: # zizmor: ignore[artipacked]
           ref: main
       - run: node --test scripts/bump.test.mjs
       - name: Propose the latest release
@@ -48,14 +50,19 @@ jobs:
               echo "#$closed proposed $title and is closed: not proposing it again."
               exit 0
             fi
-            heads=$(git ls-remote --heads origin "refs/heads/$branch")
-            if [ -z "$heads" ]; then
-              git switch -c "$branch"
-              git config user.name "github-actions[bot]"
-              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-              git commit -s -m "$title" -- "Formula/$FORMULA.rb"
-              git push origin "$branch"
-            fi
+          fi
+          # Every run builds the bump branch again on the current main and force-pushes that one
+          # branch (never main), so a branch left from an older main never carries an old formula.
+          # The commit takes main's date: the same main and release give the same commit, and the
+          # push changes nothing.
+          date=$(git log -1 --format=%cI origin/main)
+          git switch -C "$branch" origin/main
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          GIT_AUTHOR_DATE="$date" GIT_COMMITTER_DATE="$date" git commit -s -m "$title" -- "Formula/$FORMULA.rb"
+          git push --force origin "HEAD:refs/heads/$branch"
+          head=$(git rev-parse HEAD)
+          if [ -z "$pr" ]; then
             url=$(gh pr create --head "$branch" --base main --title "$title" \
               --body "Update the npm archive and its SHA-256 after checking archive integrity.")
             pr=${url##*/}
@@ -71,9 +78,15 @@ jobs:
             if ! [[ "$old" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then continue; fi
             if [ "$(printf '%s\n%s\n' "$old" "$version" | sort -V | head -n 1)" != "$old" ]; then continue; fi
             gh pr close "$number" --comment "Superseded by #$pr ($title)."
+            # Its branch is this formula's bump branch for that version: delete it too.
+            superseded="refs/heads/bump/$FORMULA-$old"
+            if [ -n "$(git ls-remote --heads origin "$superseded")" ]; then
+              git push origin --delete "$superseded"
+            fi
           done <<<"$older"
           # A pull request opened with the repository token starts no pull_request runs (GitHub
           # starts none for events that token causes, except workflow_dispatch and
-          # repository_dispatch), so the formula checks are dispatched on its branch, once.
-          runs=$(gh run list --workflow formula.yml --branch "$branch" --event workflow_dispatch --json databaseId --jq length)
+          # repository_dispatch), so the formula checks are dispatched on its branch, once per commit.
+          runs=$(gh run list --workflow formula.yml --branch "$branch" --event workflow_dispatch --commit "$head" \
+            --json databaseId --jq length)
           if [ "$runs" = 0 ]; then gh workflow run formula.yml --ref "$branch"; fi
