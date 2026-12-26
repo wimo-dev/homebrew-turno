@@ -28,6 +28,9 @@ jobs:
       fail-fast: false
       matrix:
         formula: [turno, turno-browser]
+    defaults:
+      run:
+        shell: bash # bash -eo pipefail, the shell scripts/bump.test.mjs runs the step with
     steps:
       # The step pushes the bump branch with the checkout's credentials; the job uploads no artifacts.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

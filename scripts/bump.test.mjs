@@ -53,6 +53,25 @@ for (const pkg of Object.values(formulas)) {
     await assert.rejects(bump(formula("1.0.0-beta.1", "0".repeat(64)), pkg, latest, assert.fail), /formula/);
     await assert.rejects(bump("", pkg, latest, assert.fail), /formula/);
   });
+  test(`${pkg} accepts only the exact sha512 integrity of the downloaded archive`, async () => {
+    const right = latest.dist.integrity;
+    const archive = async () => Buffer.from("archive");
+    for (const dist of [
+      undefined,
+      {},
+      { integrity: undefined },
+      { integrity: "" },
+      { integrity: "sha512-" },
+      { integrity: right.slice(0, -4) },
+      { integrity: `${right} ` },
+      { integrity: ` ${right}` },
+      { integrity: right.replace("sha512-", "sha1-") },
+      { integrity: `sha1-abc ${right}` },
+      { shasum: hash("archive", "sha1", "hex") },
+    ])
+      await assert.rejects(bump(old, pkg, { ...latest, dist }, archive), undefined, JSON.stringify(dist));
+    assert.ok((await bump(old, pkg, latest, archive)).includes(hash("archive", "sha256", "hex")));
+  });
   test(`${pkg} refuses a registry document for another package`, async () => {
     await assert.rejects(bump(old, pkg, { ...latest, name: `${pkg}-other` }, assert.fail), /expected/);
     await assert.rejects(bump(old, pkg, { ...latest, name: undefined }, assert.fail), /expected/);
@@ -72,6 +91,22 @@ test("guarantee: the bump edits only the url and sha256 lines of each formula", 
     const changed = before.flatMap((line, i) => (line === after[i] ? [] : [after[i]]));
     assert.deepEqual(changed, [`  url "${url}"`, `  sha256 "${hash("archive", "sha256", "hex")}"`], name);
   }
+});
+
+test("the bump workflow has one job whose only steps are checkout, these tests and the tested step", () => {
+  const text = readFileSync(join(root, ".github/workflows/bump.yml"), "utf8");
+  const jobs = text.slice(text.indexOf("\njobs:\n"));
+  assert.deepEqual(jobs.match(/^ {2}[a-z][\w-]*:$/gm), ["  bump:"]);
+  assert.deepEqual(jobs.match(/^ {6}- .*$/gm), [
+    "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+    "      - run: node --test scripts/bump.test.mjs",
+    "      - name: Propose the latest release",
+  ]);
+  // No step is conditional (an `if: failure()` step would run after a refused archive), and every
+  // run block uses bash -eo pipefail, as the step's tests do.
+  assert.doesNotMatch(text, /^\s*(?:- )?if:/m);
+  assert.match(jobs, /^ {4}defaults:\n {6}run:\n {8}shell: bash\b/m);
+  assert.doesNotMatch(text, /^\s*shell:(?! bash\b)/m);
 });
 
 /** The shell of the "Propose the latest release" step, as bump.yml has it. */
@@ -126,7 +161,7 @@ globalThis.fetch = async (url) =>
 `;
 
 /**
- * Run the step as Actions does (bash -e) on a fresh clone of this tap's main, against a local
+ * Run the step as Actions does (`shell: bash`, so bash -eo pipefail) on a fresh clone of this tap's main, against a local
  * origin, the fake gh and the fake registry, `times` times in a row. `branches` start on origin at
  * main, `stale` ones at an older main whose formulas differ. Returns the last run's exit status
  * and output, every gh call, origin's branches and main's commit before the first run.
