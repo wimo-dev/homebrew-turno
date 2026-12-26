@@ -1,0 +1,98 @@
+name: Update formulas
+
+# Two guarantees, each pinned by a test in scripts/bump.test.mjs (the job runs them first):
+# - the bump only ever edits the url and sha256 lines of the formula it bumps, in the script and
+#   on the pushed branch ("guarantee: the bump edits only the url and sha256 lines of each
+#   formula" and "guarantee: a new <formula> version pushes a branch whose only change is ...");
+# - a failed sha512 check of the downloaded archive opens no pull request and pushes no branch
+#   ("guarantee: a failed sha512 check opens no pull request and pushes no branch").
+# The README says what each run does with closed and older bump pull requests.
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+# Runs queue rather than cancel: a run cut off between its push and its pull request would leave
+# a bump branch with no pull request.
+concurrency: update-formulas
+permissions: {}
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the bump branch and delete superseded ones
+      pull-requests: write # open and close bump pull requests
+      actions: write # dispatch formula.yml on the bump branch
+    strategy:
+      fail-fast: false
+      matrix:
+        formula: [turno, turno-browser]
+    defaults:
+      run:
+        shell: bash # bash -eo pipefail, the shell scripts/bump.test.mjs runs the step with
+    steps:
+      # The step pushes the bump branch with the checkout's credentials; the job uploads no artifacts.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: # zizmor: ignore[artipacked]
+          ref: main
+      - run: node --test scripts/bump.test.mjs
+      - name: Propose the latest release
+        env:
+          FORMULA: ${{ matrix.formula }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node scripts/bump.mjs "$FORMULA")
+          if [ -z "$version" ]; then exit 0; fi
+          branch="bump/$FORMULA-$version"
+          title="$FORMULA $version"
+          # Pull requests from this repository's branch for this version, in any state.
+          prs=$(gh pr list --head "$branch" --base main --state all --json number,state,isCrossRepository)
+          pr=$(jq -r 'map(select((.isCrossRepository | not) and .state == "OPEN")) | .[0].number // empty' <<<"$prs")
+          if [ -z "$pr" ]; then
+            # A closed pull request for this version means it was declined (or merged and reverted).
+            closed=$(jq -r 'map(select((.isCrossRepository | not) and .state != "OPEN")) | .[0].number // empty' <<<"$prs")
+            if [ -n "$closed" ]; then
+              echo "#$closed proposed $title and is closed: not proposing it again."
+              exit 0
+            fi
+          fi
+          # Every run builds the bump branch again on the current main and force-pushes that one
+          # branch (never main), so a branch left from an older main never carries an old formula.
+          # The commit takes main's date: the same main and release give the same commit, and the
+          # push changes nothing.
+          date=$(git log -1 --format=%cI origin/main)
+          git switch -C "$branch" origin/main
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          GIT_AUTHOR_DATE="$date" GIT_COMMITTER_DATE="$date" git commit -s -m "$title" -- "Formula/$FORMULA.rb"
+          git push --force origin "HEAD:refs/heads/$branch"
+          head=$(git rev-parse HEAD)
+          if [ -z "$pr" ]; then
+            url=$(gh pr create --head "$branch" --base main --title "$title" \
+              --body "Update the npm archive and its SHA-256 after checking archive integrity.")
+            pr=${url##*/}
+          fi
+          # Older open bump pull requests of this formula edit the same two lines: close them.
+          open_prs=$(gh pr list --base main --state open --limit 100 --json number,headRefName,isCrossRepository)
+          older=$(jq -r --arg prefix "bump/$FORMULA-" \
+            '.[] | select((.isCrossRepository | not) and (.headRefName | startswith($prefix)))
+              | "\(.number) \(.headRefName | ltrimstr($prefix))"' <<<"$open_prs")
+          while read -r number old; do
+            if [ -z "$number" ] || [ "$number" = "$pr" ] || [ "$old" = "$version" ]; then continue; fi
+            # bump/turno- also starts bump/turno-browser-: only a version after the prefix counts.
+            if ! [[ "$old" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then continue; fi
+            if [ "$(printf '%s\n%s\n' "$old" "$version" | sort -V | head -n 1)" != "$old" ]; then continue; fi
+            gh pr close "$number" --comment "Superseded by #$pr ($title)."
+            # Its branch is this formula's bump branch for that version: delete it too.
+            superseded="refs/heads/bump/$FORMULA-$old"
+            if [ -n "$(git ls-remote --heads origin "$superseded")" ]; then
+              git push origin --delete "$superseded"
+            fi
+          done <<<"$older"
+          # A pull request opened with the repository token starts no pull_request runs (GitHub
+          # starts none for events that token causes, except workflow_dispatch and
+          # repository_dispatch), so the formula checks are dispatched on its branch, once per commit.
+          runs=$(gh run list --workflow formula.yml --branch "$branch" --event workflow_dispatch --commit "$head" \
+            --json databaseId --jq length)
+          if [ "$runs" = 0 ]; then gh workflow run formula.yml --ref "$branch"; fi
