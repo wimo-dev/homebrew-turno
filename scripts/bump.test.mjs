@@ -105,8 +105,8 @@ test("the bump workflow has one job whose only steps are checkout, these tests a
   // No step is conditional (an `if: failure()` step would run after a refused archive), and every
   // run block uses bash -eo pipefail, as the step's tests do.
   assert.doesNotMatch(text, /^\s*(?:- )?if:/m);
-  assert.match(jobs, /^ {4}defaults:\n {6}run:\n {8}shell: bash\b/m);
-  assert.doesNotMatch(text, /^\s*shell:(?! bash\b)/m);
+  assert.match(jobs, /^ {4}defaults:\n {6}run:\n {8}shell: bash(?: #.*)?$/m);
+  assert.doesNotMatch(text, /^\s*shell:(?! bash(?: #.*)?$)/m);
 });
 
 /** The shell of the "Propose the latest release" step, as bump.yml has it. */
