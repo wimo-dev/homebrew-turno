@@ -214,6 +214,7 @@ function runStep(t, formula, { archive = "archive", version = "999.0.0", prs = [
 
 /** The guarantee on the pushed branch: against main, the formula changes only its url and sha256 lines. */
 function assertOnlyUrlAndSha(step, formula, branch) {
+  assert.equal(step.git("diff", "--name-only", "main", branch).trim(), `Formula/${formula}.rb`);
   const diff = step.git("diff", "-U0", "main", branch, "--", `Formula/${formula}.rb`);
   const changed = diff.split("\n").filter((l) => /^[-+](?![-+]{2} )/.test(l));
   assert.deepEqual(
@@ -233,7 +234,7 @@ for (const formula of Object.keys(formulas)) {
     assert.equal(step.formula, readFileSync(join(root, "Formula", `${formula}.rb`), "utf8"));
   });
 
-  test(`a new ${formula} version with no bump branch yet pushes one, opens its pull request and dispatches the checks`, (t) => {
+  test(`guarantee: a new ${formula} version pushes a branch whose only change is the formula's url and sha256, opens its pull request and dispatches the checks`, (t) => {
     const step = runStep(t, formula);
     assert.equal(step.status, 0, step.stderr);
     const branch = `bump/${formula}-999.0.0`;

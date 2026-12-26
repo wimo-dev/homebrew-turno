@@ -1,6 +1,6 @@
 name: formula
 
-# Audit the formula, build it from source and run its test, on macOS and Linux. Read-only
+# Audit each formula, build it from source and run its test, on macOS and Linux. Read-only
 # token: the job never pushes.
 on:
   push:

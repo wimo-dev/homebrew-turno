@@ -43,7 +43,7 @@ dispatches the formula checks on their branches. It does not approve or merge th
   workflow dispatches the `formula` workflow on the bump branch, once for each bump commit.
 - Closing a bump pull request without merging declines that version: later runs do not open
   it again. The next version gets its own pull request.
-- When it opens the pull request for a newer version, it closes the older open bump pull
+- Each run that proposes a version closes the older open bump pull
   requests of the same formula with a comment that names the new one, and deletes their
   branches.
 - Each run builds the bump branch again on the current main and force-pushes that branch
@@ -56,8 +56,10 @@ dispatches the formula checks on their branches. It does not approve or merge th
 Two guarantees, each pinned by a named test in `scripts/bump.test.mjs`, which the update
 workflow runs before it proposes anything:
 
-- The bump only ever edits the `url` and `sha256` lines of a formula. Test: “guarantee: the
-  bump edits only the url and sha256 lines of each formula”.
+- The bump only ever edits the `url` and `sha256` lines of the formula it bumps, in the script
+  and on the pushed branch. Tests: “guarantee: the bump edits only the url and sha256 lines of
+  each formula” and “guarantee: a new <formula> version pushes a branch whose only change is
+  the formula's url and sha256, …”.
 - A failed SHA-512 check of the downloaded archive against the registry's `dist.integrity`
   opens no pull request and pushes no branch: `scripts/bump.mjs` fails before it writes the
   formula, and the step stops there. Test: “guarantee: a failed sha512 check opens no pull
