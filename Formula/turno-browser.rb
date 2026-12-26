@@ -44,6 +44,9 @@ class TurnoBrowser < Formula
   test do
     assert_match "turno-browser #{version}", shell_output("#{bin}/turno-browser --version")
     assert_equal [], JSON.parse(shell_output("#{bin}/turno-browser list --json"))
+    mcp_help = shell_output("#{bin}/turno-browser-mcp --help")
+    assert_match "turno-browser-mcp --identity", mcp_help
+    assert_match "Usage: Playwright MCP", mcp_help
     cd libexec/"lib/node_modules/turno-browser" do
       system "npm", "ls", "--omit=dev", "--all"
     end

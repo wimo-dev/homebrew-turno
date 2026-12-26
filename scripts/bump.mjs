@@ -11,7 +11,8 @@ async function get(url) {
   return Buffer.from(await response.arrayBuffer());
 }
 
-export async function bump(source, pkg, { version, dist }, download = get) {
+export async function bump(source, pkg, { name, version, dist }, download = get) {
+  if (name !== pkg) throw new Error(`Registry document is for ${JSON.stringify(name)}, expected ${pkg}`);
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error("Unexpected version");
   const prefix = `${registry}/${pkg}/-/${pkg}-`;
   const pair = /^  url "([^"]+)"\n  sha256 "[a-f0-9]{64}"$/m;
